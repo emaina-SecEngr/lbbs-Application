@@ -29,6 +29,7 @@ from app.routes.auth import router as auth_router
 from app.routes.users import router as users_router
 from app.routes.events import router as events_router
 from app.routes.schools import router as schools_router
+from app.routes.volunteers import router as volunteers_router
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,7 @@ app.include_router(auth_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(events_router, prefix="/api/v1")
 app.include_router(schools_router, prefix="/api/v1")
+app.include_router(volunteers_router, prefix="/api/v1")
 
 
 @app.get("/", tags=["Status"])
