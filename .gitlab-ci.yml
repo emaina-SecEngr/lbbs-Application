@@ -4,7 +4,7 @@
 # Runs automatically on every push to GitLab:
 #   1. Lint  — Check code style
 #   2. Test  — Run backend tests
-#   3. Build — Verify Docker files and frontend build
+#   3. Build — Verify apps can build successfully
 # ============================================================
 
 stages:
@@ -67,6 +67,10 @@ backend-test:
 backend-build:
   stage: build
   image: python:3.13-slim
+  variables:
+    DATABASE_URL: "sqlite:///./test.db"
+    SECRET_KEY: "test-secret-key-for-ci"
+    APP_ENV: "testing"
   script:
     - cd backend
     - pip install -r requirements.txt --quiet
@@ -84,3 +88,4 @@ frontend-build:
     - echo "Frontend builds successfully"
   only:
     - main
+    
