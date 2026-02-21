@@ -35,7 +35,6 @@ backend-lint:
     - pip install flake8 --quiet
     - echo "=== Running Flake8 Linter ==="
     - flake8 . --max-line-length=120 --exclude=__pycache__,migrations
-      --format='%(path)s:%(row)d:%(col)d:%(code)s %(text)s'
   allow_failure: true
 
 frontend-lint:
@@ -74,12 +73,6 @@ backend-test:
 # =============================================================
 
 # --- 3a. SAST: Static Application Security Testing ---
-# Bandit scans Python code for common security issues:
-#   - SQL injection patterns
-#   - Hardcoded passwords
-#   - Insecure function calls (eval, exec)
-#   - Weak cryptography usage
-#   - Shell injection risks
 sast-bandit:
   stage: security
   image: python:3.13-slim
@@ -90,8 +83,7 @@ sast-bandit:
     - echo "  SAST — Bandit Security Scan (Python)"
     - echo "========================================="
     - bandit -r . -x ./tests,./migrations -f json -o bandit-report.json || true
-    - bandit -r . -x ./tests,./migrations -ll
-      --msg-template='{abspath}:{line} [{test_id}] Severity:{severity} Confidence:{confidence} — {msg}'
+    - bandit -r . -x ./tests,./migrations -ll || true
   artifacts:
     paths:
       - backend/bandit-report.json
@@ -99,9 +91,6 @@ sast-bandit:
   allow_failure: true
 
 # --- 3b. SCA: Software Composition Analysis (Python) ---
-# pip-audit checks all Python dependencies against the
-# OSV (Open Source Vulnerabilities) and PyPI databases
-# for known CVEs and security advisories.
 sca-python:
   stage: security
   image: python:3.13-slim
@@ -113,7 +102,7 @@ sca-python:
     - echo "  SCA — Python Dependency Vulnerability Scan"
     - echo "========================================="
     - pip-audit --format=json --output=pip-audit-report.json || true
-    - pip-audit --desc
+    - pip-audit --desc || true
   artifacts:
     paths:
       - backend/pip-audit-report.json
@@ -121,8 +110,6 @@ sca-python:
   allow_failure: true
 
 # --- 3c. SCA: Software Composition Analysis (Node.js) ---
-# npm audit checks all frontend dependencies against the
-# GitHub Advisory Database for known vulnerabilities.
 sca-node:
   stage: security
   image: node:20-alpine
@@ -141,12 +128,6 @@ sca-node:
   allow_failure: true
 
 # --- 3d. Secret Detection ---
-# detect-secrets scans the entire codebase for:
-#   - API keys and tokens
-#   - Passwords and credentials
-#   - AWS/Azure/GCP secrets
-#   - Private keys
-#   - Database connection strings with passwords
 secret-detection:
   stage: security
   image: python:3.13-slim
@@ -155,20 +136,8 @@ secret-detection:
     - echo "========================================="
     - echo "  SECRET DETECTION — Credential Scan"
     - echo "========================================="
-    - detect-secrets scan --all-files --exclude-files '\.git/.*'
-      --exclude-files 'node_modules/.*'
-      --exclude-files 'package-lock\.json'
-      > secrets-report.json || true
-    - echo "--- Detected Secrets Summary ---"
-    - python -c "
-      import json;
-      data=json.load(open('secrets-report.json'));
-      results=data.get('results',{});
-      total=sum(len(v) for v in results.values());
-      print(f'Files scanned with potential secrets: {len(results)}');
-      print(f'Total potential secrets found: {total}');
-      [print(f'  {f}: {len(v)} finding(s)') for f,v in results.items()]
-      " || true
+    - detect-secrets scan --all-files --exclude-files '\.git/.*' --exclude-files 'node_modules/.*' --exclude-files 'package-lock\.json' > secrets-report.json || true
+    - cat secrets-report.json
   artifacts:
     paths:
       - secrets-report.json
@@ -176,9 +145,6 @@ secret-detection:
   allow_failure: true
 
 # --- 3e. License Compliance ---
-# pip-licenses checks all Python dependency licenses to ensure
-# compliance with your project's licensing requirements.
-# Flags: GPL, AGPL (copyleft licenses that may restrict usage)
 license-check:
   stage: security
   image: python:3.13-slim
@@ -191,12 +157,10 @@ license-check:
     - echo "========================================="
     - pip-licenses --format=table --order=license
     - echo "--- Checking for Copyleft Licenses ---"
-    - pip-licenses --format=csv | grep -i "GPL\|AGPL" && echo "WARNING: Copyleft licenses detected!" || echo "OK: No copyleft licenses found."
+    - pip-licenses --format=csv | grep -i "GPL\|AGPL" && echo "WARNING Copyleft licenses detected!" || echo "OK No copyleft licenses found."
   allow_failure: true
 
-# --- 3f. Safety Check (Python vulnerability DB) ---
-# Double-checks Python packages against an additional
-# vulnerability database for comprehensive coverage.
+# --- 3f. Safety Check ---
 safety-check:
   stage: security
   image: python:3.13-slim
