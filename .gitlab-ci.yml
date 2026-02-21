@@ -88,4 +88,3 @@ frontend-build:
     - echo "Frontend builds successfully"
   only:
     - main
-    
