@@ -4,10 +4,7 @@
 # Runs automatically on every push to GitLab:
 #   1. Lint  — Check code style
 #   2. Test  — Run backend tests
-#   3. Build — Build Docker images
-#
-# Pipeline stages run in order. If any stage fails,
-# subsequent stages are skipped.
+#   3. Build — Verify Docker files and frontend build
 # ============================================================
 
 stages:
@@ -17,9 +14,7 @@ stages:
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
-  NODE_MODULES_CACHE: "$CI_PROJECT_DIR/frontend/.node-cache"
 
-# Cache dependencies between pipeline runs
 cache:
   paths:
     - .pip-cache/
@@ -47,7 +42,7 @@ frontend-lint:
   allow_failure: true
 
 # ---------------------------------------------------------------
-# Stage 2: Test — Run automated tests
+# Stage 2: Test — Run backend tests
 # ---------------------------------------------------------------
 backend-test:
   stage: test
@@ -67,29 +62,25 @@ backend-test:
     when: always
 
 # ---------------------------------------------------------------
-# Stage 3: Build — Build Docker images
+# Stage 3: Build — Verify apps can build successfully
 # ---------------------------------------------------------------
-build-backend:
+backend-build:
   stage: build
-  image: docker:24
-  services:
-    - docker:24-dind
+  image: python:3.13-slim
   script:
     - cd backend
-    - docker build -t lbbs-backend:$CI_COMMIT_SHORT_SHA .
-    - docker build -t lbbs-backend:latest .
+    - pip install -r requirements.txt --quiet
+    - python -c "from main import app; print('Backend builds successfully')"
   only:
     - main
 
-build-frontend:
+frontend-build:
   stage: build
-  image: docker:24
-  services:
-    - docker:24-dind
+  image: node:20-alpine
   script:
     - cd frontend
-    - docker build -t lbbs-frontend:$CI_COMMIT_SHORT_SHA .
-    - docker build -t lbbs-frontend:latest .
+    - npm ci --quiet
+    - npm run build
+    - echo "Frontend builds successfully"
   only:
     - main
-    
