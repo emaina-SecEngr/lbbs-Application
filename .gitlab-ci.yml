@@ -1,15 +1,19 @@
 # ============================================================
-# LBBS GitLab CI/CD Pipeline
+# LBBS GitLab CI/CD — DevSecOps Pipeline
 # ============================================================
-# Runs automatically on every push to GitLab:
-#   1. Lint  — Check code style
-#   2. Test  — Run backend tests
-#   3. Build — Verify apps can build successfully
+# SFWE 402 — DevSecOps Learning Pipeline
+#
+# Stages:
+#   1. lint      — Code quality checks
+#   2. test      — Unit tests
+#   3. security  — SAST, SCA, Secrets, License scanning
+#   4. build     — Verify applications build successfully
 # ============================================================
 
 stages:
   - lint
   - test
+  - security
   - build
 
 variables:
@@ -20,16 +24,18 @@ cache:
     - .pip-cache/
     - frontend/node_modules/
 
-# ---------------------------------------------------------------
-# Stage 1: Lint — Check code quality
-# ---------------------------------------------------------------
+# =============================================================
+# Stage 1: LINT — Code Quality
+# =============================================================
 backend-lint:
   stage: lint
   image: python:3.13-slim
   script:
     - cd backend
     - pip install flake8 --quiet
+    - echo "=== Running Flake8 Linter ==="
     - flake8 . --max-line-length=120 --exclude=__pycache__,migrations
+      --format='%(path)s:%(row)d:%(col)d:%(code)s %(text)s'
   allow_failure: true
 
 frontend-lint:
@@ -38,12 +44,13 @@ frontend-lint:
   script:
     - cd frontend
     - npm ci --quiet
+    - echo "=== Running ESLint ==="
     - npx eslint src/ --ext .js,.jsx || true
   allow_failure: true
 
-# ---------------------------------------------------------------
-# Stage 2: Test — Run backend tests
-# ---------------------------------------------------------------
+# =============================================================
+# Stage 2: TEST — Unit Tests
+# =============================================================
 backend-test:
   stage: test
   image: python:3.13-slim
@@ -55,15 +62,162 @@ backend-test:
     - cd backend
     - pip install -r requirements.txt --quiet
     - pip install pytest pytest-cov --quiet
+    - echo "=== Running Backend Tests ==="
     - python -m pytest tests/ -v --tb=short || echo "No tests yet — skipping"
   artifacts:
     reports:
       junit: backend/test-results.xml
     when: always
 
-# ---------------------------------------------------------------
-# Stage 3: Build — Verify apps can build successfully
-# ---------------------------------------------------------------
+# =============================================================
+# Stage 3: SECURITY — DevSecOps Scanning
+# =============================================================
+
+# --- 3a. SAST: Static Application Security Testing ---
+# Bandit scans Python code for common security issues:
+#   - SQL injection patterns
+#   - Hardcoded passwords
+#   - Insecure function calls (eval, exec)
+#   - Weak cryptography usage
+#   - Shell injection risks
+sast-bandit:
+  stage: security
+  image: python:3.13-slim
+  script:
+    - pip install bandit --quiet
+    - cd backend
+    - echo "========================================="
+    - echo "  SAST — Bandit Security Scan (Python)"
+    - echo "========================================="
+    - bandit -r . -x ./tests,./migrations -f json -o bandit-report.json || true
+    - bandit -r . -x ./tests,./migrations -ll
+      --msg-template='{abspath}:{line} [{test_id}] Severity:{severity} Confidence:{confidence} — {msg}'
+  artifacts:
+    paths:
+      - backend/bandit-report.json
+    when: always
+  allow_failure: true
+
+# --- 3b. SCA: Software Composition Analysis (Python) ---
+# pip-audit checks all Python dependencies against the
+# OSV (Open Source Vulnerabilities) and PyPI databases
+# for known CVEs and security advisories.
+sca-python:
+  stage: security
+  image: python:3.13-slim
+  script:
+    - cd backend
+    - pip install -r requirements.txt --quiet
+    - pip install pip-audit --quiet
+    - echo "========================================="
+    - echo "  SCA — Python Dependency Vulnerability Scan"
+    - echo "========================================="
+    - pip-audit --format=json --output=pip-audit-report.json || true
+    - pip-audit --desc
+  artifacts:
+    paths:
+      - backend/pip-audit-report.json
+    when: always
+  allow_failure: true
+
+# --- 3c. SCA: Software Composition Analysis (Node.js) ---
+# npm audit checks all frontend dependencies against the
+# GitHub Advisory Database for known vulnerabilities.
+sca-node:
+  stage: security
+  image: node:20-alpine
+  script:
+    - cd frontend
+    - npm ci --quiet
+    - echo "========================================="
+    - echo "  SCA — Node.js Dependency Vulnerability Scan"
+    - echo "========================================="
+    - npm audit --json > npm-audit-report.json || true
+    - npm audit || true
+  artifacts:
+    paths:
+      - frontend/npm-audit-report.json
+    when: always
+  allow_failure: true
+
+# --- 3d. Secret Detection ---
+# detect-secrets scans the entire codebase for:
+#   - API keys and tokens
+#   - Passwords and credentials
+#   - AWS/Azure/GCP secrets
+#   - Private keys
+#   - Database connection strings with passwords
+secret-detection:
+  stage: security
+  image: python:3.13-slim
+  script:
+    - pip install detect-secrets --quiet
+    - echo "========================================="
+    - echo "  SECRET DETECTION — Credential Scan"
+    - echo "========================================="
+    - detect-secrets scan --all-files --exclude-files '\.git/.*'
+      --exclude-files 'node_modules/.*'
+      --exclude-files 'package-lock\.json'
+      > secrets-report.json || true
+    - echo "--- Detected Secrets Summary ---"
+    - python -c "
+      import json;
+      data=json.load(open('secrets-report.json'));
+      results=data.get('results',{});
+      total=sum(len(v) for v in results.values());
+      print(f'Files scanned with potential secrets: {len(results)}');
+      print(f'Total potential secrets found: {total}');
+      [print(f'  {f}: {len(v)} finding(s)') for f,v in results.items()]
+      " || true
+  artifacts:
+    paths:
+      - secrets-report.json
+    when: always
+  allow_failure: true
+
+# --- 3e. License Compliance ---
+# pip-licenses checks all Python dependency licenses to ensure
+# compliance with your project's licensing requirements.
+# Flags: GPL, AGPL (copyleft licenses that may restrict usage)
+license-check:
+  stage: security
+  image: python:3.13-slim
+  script:
+    - cd backend
+    - pip install -r requirements.txt --quiet
+    - pip install pip-licenses --quiet
+    - echo "========================================="
+    - echo "  LICENSE COMPLIANCE — Dependency Licenses"
+    - echo "========================================="
+    - pip-licenses --format=table --order=license
+    - echo "--- Checking for Copyleft Licenses ---"
+    - pip-licenses --format=csv | grep -i "GPL\|AGPL" && echo "WARNING: Copyleft licenses detected!" || echo "OK: No copyleft licenses found."
+  allow_failure: true
+
+# --- 3f. Safety Check (Python vulnerability DB) ---
+# Double-checks Python packages against an additional
+# vulnerability database for comprehensive coverage.
+safety-check:
+  stage: security
+  image: python:3.13-slim
+  script:
+    - cd backend
+    - pip install -r requirements.txt --quiet
+    - pip install safety --quiet
+    - echo "========================================="
+    - echo "  SAFETY — Python Vulnerability Database"
+    - echo "========================================="
+    - safety check --output json > safety-report.json || true
+    - safety check || true
+  artifacts:
+    paths:
+      - backend/safety-report.json
+    when: always
+  allow_failure: true
+
+# =============================================================
+# Stage 4: BUILD — Verify Applications Build
+# =============================================================
 backend-build:
   stage: build
   image: python:3.13-slim
@@ -74,6 +228,7 @@ backend-build:
   script:
     - cd backend
     - pip install -r requirements.txt --quiet
+    - echo "=== Verifying Backend Build ==="
     - python -c "from main import app; print('Backend builds successfully')"
   only:
     - main
@@ -84,6 +239,7 @@ frontend-build:
   script:
     - cd frontend
     - npm ci --quiet
+    - echo "=== Building Frontend ==="
     - npm run build
     - echo "Frontend builds successfully"
   only:
