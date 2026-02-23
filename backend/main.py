@@ -14,15 +14,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import Base, engine
 
-# Import all models so SQLAlchemy knows about them
-from app.models.user import User
-from app.models.school import School, SchoolPrincipal, PhotoRestriction
-from app.models.event import (
+# Import all models so SQLAlchemy discovers them and creates tables
+from app.models.user import User  # noqa: F401
+from app.models.school import School, SchoolPrincipal, PhotoRestriction  # noqa: F401
+from app.models.event import (  # noqa: F401
     AcademicYear, LBBEvent, EventRegistration, VolunteerEventSignup,
 )
-from app.models.life_skills_class import VolunteerProfile, LifeSkillsClass
-from app.models.survey import VolunteerSurvey, StudentSurvey, SchoolSurvey
-from app.models.donation import Donation
+from app.models.life_skills_class import VolunteerProfile, LifeSkillsClass  # noqa: F401
+from app.models.survey import VolunteerSurvey, StudentSurvey, SchoolSurvey  # noqa: F401
+from app.models.donation import Donation  # noqa: F401
 
 # Import route handlers
 from app.routes.auth import router as auth_router
@@ -95,3 +95,4 @@ def health_check():
         "environment": settings.APP_ENV,
         "database": "connected",
     }
+

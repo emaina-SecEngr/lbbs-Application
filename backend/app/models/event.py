@@ -99,4 +99,165 @@ class VolunteerEventSignup(Base):
     event = relationship("LBBEvent", back_populates="volunteer_signups")
 
     def __repr__(self):
-        return f"<VolunteerSignup(event={self.event_id}, volunteer={self.volunteer_id})>"
+        class EventRegistration(Base):
+            """
+            A school's registration for a specific LBB event.
+            Created when a school admin or LBB admin registers a school
+            for an available event date.
+
+            ConOps 6.5.10, 6.7.1: Links a school to an event date.
+            ConOps 6.7.4: Triggers confirmation email to school POC.
+
+            REAL-WORLD EXAMPLE:
+                "Coronado K-8 registered for the March 15 event.
+                 They expect 120 students. Confirmation email was
+                 sent to their POC on February 1st."
+            """
+            __tablename__ = "event_registrations"
+
+            id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+            event_id = Column(
+                UUID(as_uuid=True),
+                ForeignKey("lbb_events.id"),
+                unique=True,  # ONLY 1 registration per event (ConOps 6.7.1)
+                nullable=False,
+                comment="The event date being registered for",
+            )
+            school_id = Column(
+                UUID(as_uuid=True),
+                ForeignKey("schools.id"),
+                nullable=False,
+                comment="The school registering for this event",
+            )
+
+            # ---------------------------------------------------------------
+            # Registration-specific fields (ConOps 6.5.10)
+            # ---------------------------------------------------------------
+            anticipated_students = Column(
+                Integer,
+                nullable=False,
+                comment="Expected number of students at this event",
+            )
+            requested_time = Column(
+                Time,
+                nullable=True,
+                comment="School's preferred time for the event",
+            )
+            special_requests = Column(
+                Text,
+                nullable=True,
+                comment="Additional requests or comments from school",
+            )
+
+            # ---------------------------------------------------------------
+            # Confirmation tracking (ConOps 6.7.4)
+            # ---------------------------------------------------------------
+            confirmation_sent = Column(
+                Boolean,
+                default=False,
+                comment="Whether confirmation email has been sent to school",
+            )
+            confirmation_sent_at = Column(
+                DateTime(timezone=True),
+                nullable=True,
+                comment="When the confirmation email was sent",
+            )
+
+            registered_at = Column(
+                DateTime(timezone=True),
+                default=lambda: datetime.now(timezone.utc),
+            )
+            registered_by = Column(
+                UUID(as_uuid=True),
+                ForeignKey("users.id"),
+                nullable=True,
+                comment="User who registered this school (admin or school admin)",
+            )
+
+            # Relationships
+            event = relationship("LBBEvent", back_populates="registration")
+            school = relationship("School", back_populates="event_registrations")
+
+            def __repr__(self):
+                return f"<EventRegistration(event={self.event_id}, school={self.school_id})>"
+
+        class VolunteerEventSignup(Base):
+            """
+            A volunteer's signup to teach at a specific LBB event.
+            Multiple volunteers can sign up for the same event (each
+            teaching a different life skills class).
+
+            ConOps 6.7.3: Triggers confirmation email to volunteer.
+            ConOps 6.7.6: System sends reminders at 14 days and 4 days.
+
+            REAL-WORLD EXAMPLE:
+                "Dr. Smith signed up to teach Budgeting at the March 15 event.
+                 Confirmation sent. 14-day reminder sent on March 1.
+                 4-day reminder will send on March 11."
+            """
+            __tablename__ = "volunteer_event_signups"
+
+            id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+            event_id = Column(
+                UUID(as_uuid=True),
+                ForeignKey("lbb_events.id"),
+                nullable=False,
+                comment="Which LBB event the volunteer is signing up for",
+            )
+            volunteer_id = Column(
+                UUID(as_uuid=True),
+                ForeignKey("users.id"),
+                nullable=False,
+                comment="The volunteer user signing up",
+            )
+            class_id = Column(
+                UUID(as_uuid=True),
+                ForeignKey("life_skills_classes.id"),
+                nullable=True,
+                comment="Which life skills class the volunteer will teach",
+            )
+
+            # ---------------------------------------------------------------
+            # Confirmation & Reminder tracking (ConOps 6.7.3, 6.7.6)
+            # ---------------------------------------------------------------
+            confirmation_sent = Column(
+                Boolean,
+                default=False,
+                comment="Whether confirmation email has been sent to volunteer",
+            )
+            reminder_14d_sent = Column(
+                Boolean,
+                default=False,
+                comment="Whether 14-day reminder has been sent (ConOps 6.7.6)",
+            )
+            reminder_4d_sent = Column(
+                Boolean,
+                default=False,
+                comment="Whether 4-day reminder has been sent (ConOps 6.7.6)",
+            )
+
+            signed_up_at = Column(
+                DateTime(timezone=True),
+                default=lambda: datetime.now(timezone.utc),
+            )
+
+            # ---------------------------------------------------------------
+            # Unique constraint: volunteer can only sign up once per event
+            # ---------------------------------------------------------------
+            # Without this, a volunteer could accidentally sign up twice
+            # for the same event. The database prevents it.
+            __table_args__ = (
+                UniqueConstraint(
+                    "event_id", "volunteer_id",
+                    name="uq_one_signup_per_volunteer_per_event",
+                ),
+            )
+
+            # Relationships
+            event = relationship("LBBEvent", back_populates="volunteer_signups")
+
+            def __repr__(self):
+                return f"<VolunteerSignup(event={self.event_id}, volunteer={self.volunteer_id})>"
+
