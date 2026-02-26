@@ -223,4 +223,3 @@ def test_volunteer_cannot_access_donations(client, volunteer_user):
     )
 
     assert response.status_code == 403
-    
