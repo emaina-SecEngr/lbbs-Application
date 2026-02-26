@@ -1,4 +1,4 @@
-# LBBS-Project-SFWE-402
+# SFWE-Group4-lbbs-project
 
 
 
@@ -15,14 +15,14 @@ Already a pro? Just edit this README.md and make it your own. Want to make it ea
 
 ```
 cd existing_repo
-git remote add origin https://git.def.engr.arizona.edu/devsecops-lbbs-project/lbbs-project-sfwe-402.git
+git remote add origin https://git.def.engr.arizona.edu/lbbs-sfwe402-devsecops/sfwe-group4-lbbs-project.git
 git branch -M main
 git push -uf origin main
 ```
 
 ## Integrate with your tools
 
-* [Set up project integrations](https://git.def.engr.arizona.edu/devsecops-lbbs-project/lbbs-project-sfwe-402/-/settings/integrations)
+* [Set up project integrations](https://git.def.engr.arizona.edu/lbbs-sfwe402-devsecops/sfwe-group4-lbbs-project/-/settings/integrations)
 
 ## Collaborate with your team
 
