@@ -59,7 +59,7 @@ async def lifespan(app: FastAPI):
                 first_name="Admin",
                 last_name="User",
                 phone_number="555-0199",
-                role="School Administrator",
+                role="lbb_admin",
                 is_active=True,
                 security_question_1="Default setup?",
                 security_answer_1=hash_password("yes"),
