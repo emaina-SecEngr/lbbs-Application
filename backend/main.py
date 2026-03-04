@@ -12,10 +12,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.core.database import Base, engine
+from app.core.database import Base, engine, SessionLocal
 
 # Import all models so SQLAlchemy discovers them and creates tables
 from app.models.user import User  # noqa: F401
+from app.core.security import hash_password
 from app.models.school import School, SchoolPrincipal, PhotoRestriction  # noqa: F401
 from app.models.event import (  # noqa: F401
     AcademicYear, LBBEvent, EventRegistration, VolunteerEventSignup,
@@ -44,6 +45,37 @@ async def lifespan(app: FastAPI):
 
     Base.metadata.create_all(bind=engine)
     logger.info("✅ Database tables created/verified")
+    
+    # Auto-seed default admin
+    db = SessionLocal()
+    try:
+        admin = db.query(User).filter(User.username == "admin").first()
+        if not admin:
+            logger.info("Admin user not found, creating default admin...")
+            new_admin = User(
+                username="admin",
+                email="admin@example.com",
+                password_hash=hash_password("admin123"),
+                first_name="Admin",
+                last_name="User",
+                phone_number="555-0199",
+                role="School Administrator",
+                is_active=True,
+                security_question_1="Default setup?",
+                security_answer_1=hash_password("yes"),
+                security_question_2="What is default?",
+                security_answer_2=hash_password("admin"),
+                affiliation="System",
+            )
+            db.add(new_admin)
+            db.commit()
+            logger.info("✅ Successfully created default admin user (admin/admin123)")
+    except Exception as e:
+        logger.error(f"Failed to seed default admin: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
     logger.info(f"📖 API docs available at: http://localhost:{settings.PORT}/docs")
 
     yield
@@ -93,7 +125,4 @@ def health_check():
         "status": "healthy",
         "app": settings.APP_NAME,
         "environment": settings.APP_ENV,
-        "database": "connected",
     }
-
-push
