@@ -17,3 +17,5 @@ pytest-asyncio
 pytest-cov
 black
 ruff
+psycopg2-binary
+bcrypt==4.0.1
