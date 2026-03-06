@@ -6,16 +6,15 @@ These schemas handle user management endpoints:
   GET    /users/{id}    → UserResponse
   PATCH  /users/{id}    → UserUpdate (in) → UserResponse (out)
   DELETE /users/{id}    → MessageResponse
-
 Separate schemas for different operations ensure:
 - Admins can update roles but not passwords through this endpoint
 - Responses never include password hashes
 - Optional fields in updates don't require sending unchanged data
 """
-
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional
 from datetime import datetime
+from uuid import UUID
 
 
 # ---------------------------------------------------------------
@@ -26,7 +25,6 @@ class UserResponse(BaseModel):
     Full user profile returned by GET endpoints.
     Notice what's MISSING: password_hash, security answers,
     totp_secret. These are intentionally excluded.
-
     This is why schemas exist separately from models — the
     model has all fields for the database, the schema only
     exposes what's safe for the API.
@@ -43,6 +41,14 @@ class UserResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    @field_validator("id", mode="before")
+    @classmethod
+    def convert_uuid_to_str(cls, v):
+        """Convert UUID objects to strings for JSON serialization."""
+        if isinstance(v, UUID):
+            return str(v)
+        return v
+
     class Config:
         from_attributes = True
 
@@ -55,13 +61,10 @@ class UserUpdate(BaseModel):
     Fields an admin can update on a user account.
     ALL fields are optional — the admin only sends what
     they want to change.
-
     Example: To approve an account, send just:
       { "is_active": true }
-
     Example: To change a role, send just:
       { "role": "school_admin" }
-
     Fields NOT here (and can't be changed through this endpoint):
     - username (immutable after creation)
     - password_hash (use password reset endpoint instead)
@@ -95,3 +98,4 @@ class UserListResponse(BaseModel):
     total: int
     page: int
     per_page: int
+    
