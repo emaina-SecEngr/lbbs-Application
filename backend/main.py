@@ -96,4 +96,3 @@ def health_check():
         "database": "connected",
     }
 
-push
