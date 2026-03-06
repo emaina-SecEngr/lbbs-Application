@@ -1,101 +1,47 @@
 """
-User Schemas — CRUD Operations
-=================================
-These schemas handle user management endpoints:
-  GET    /users         → List[UserResponse]
-  GET    /users/{id}    → UserResponse
-  PATCH  /users/{id}    → UserUpdate (in) → UserResponse (out)
-  DELETE /users/{id}    → MessageResponse
-Separate schemas for different operations ensure:
-- Admins can update roles but not passwords through this endpoint
-- Responses never include password hashes
-- Optional fields in updates don't require sending unchanged data
+User Model — ConOps Sections 5.1, 6.5.1, 6.6.1
 """
-from pydantic import BaseModel, EmailStr, Field, field_validator
-from typing import Optional
-from datetime import datetime
-from uuid import UUID
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    Column, String, Boolean, DateTime, Text, ForeignKey
+)
+from sqlalchemy.orm import relationship
+
+from app.core.database import Base, GUID
 
 
-# ---------------------------------------------------------------
-# User Response — What the API returns
-# ---------------------------------------------------------------
-class UserResponse(BaseModel):
-    """
-    Full user profile returned by GET endpoints.
-    Notice what's MISSING: password_hash, security answers,
-    totp_secret. These are intentionally excluded.
-    This is why schemas exist separately from models — the
-    model has all fields for the database, the schema only
-    exposes what's safe for the API.
-    """
-    id: str
-    username: str
-    email: str
-    first_name: str
-    last_name: str
-    phone_number: str
-    role: str
-    is_active: bool
-    affiliation: Optional[str] = None
-    created_at: datetime
-    updated_at: datetime
+class User(Base):
+    __tablename__ = "users"
 
-    @field_validator("id", mode="before")
-    @classmethod
-    def convert_uuid_to_str(cls, v):
-        """Convert UUID objects to strings for JSON serialization."""
-        if isinstance(v, UUID):
-            return str(v)
-        return v
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
 
-    class Config:
-        from_attributes = True
+    username = Column(String(50), unique=True, nullable=False, index=True)
+    password_hash = Column(String(255), nullable=False)
 
+    security_question_1 = Column(String(255), nullable=False)
+    security_answer_1 = Column(String(255), nullable=False)
+    security_question_2 = Column(String(255), nullable=False)
+    security_answer_2 = Column(String(255), nullable=False)
 
-# ---------------------------------------------------------------
-# User Update — What admins can change
-# ---------------------------------------------------------------
-class UserUpdate(BaseModel):
-    """
-    Fields an admin can update on a user account.
-    ALL fields are optional — the admin only sends what
-    they want to change.
-    Example: To approve an account, send just:
-      { "is_active": true }
-    Example: To change a role, send just:
-      { "role": "school_admin" }
-    Fields NOT here (and can't be changed through this endpoint):
-    - username (immutable after creation)
-    - password_hash (use password reset endpoint instead)
-    - security questions (use separate endpoint)
-    """
-    email: Optional[EmailStr] = None
-    first_name: Optional[str] = Field(None, max_length=100)
-    last_name: Optional[str] = Field(None, max_length=100)
-    phone_number: Optional[str] = Field(None, max_length=20)
-    role: Optional[str] = Field(
-        None,
-        pattern="^(lbb_admin|school_admin|volunteer|it_support)$",
-        description="Admins can assign any role"
-    )
-    is_active: Optional[bool] = Field(
-        None,
-        description="True = approved, False = deactivated"
-    )
-    affiliation: Optional[str] = Field(None, max_length=255)
+    first_name = Column(String(100), nullable=False)
+    last_name = Column(String(100), nullable=False)
+    phone_number = Column(String(20), nullable=False)
+    email = Column(String(255), unique=True, nullable=False, index=True)
 
+    role = Column(String(20), nullable=False)
+    is_active = Column(Boolean, default=False, nullable=False)
 
-# ---------------------------------------------------------------
-# User List — Paginated response
-# ---------------------------------------------------------------
-class UserListResponse(BaseModel):
-    """
-    Paginated list of users for the admin dashboard.
-    Includes total count so the frontend can display pagination.
-    """
-    users: list[UserResponse]
-    total: int
-    page: int
-    per_page: int
-    
+    affiliation = Column(String(255), nullable=True)
+    totp_secret = Column(String(32), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+
+    volunteer_profile = relationship("VolunteerProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
+    classes_taught = relationship("LifeSkillsClass", back_populates="lead_volunteer", foreign_keys="LifeSkillsClass.lead_volunteer_id")
+
+    def __repr__(self):
+        return f"<User(id={self.id}, username={self.username}, role={self.role})>"
