@@ -6,7 +6,7 @@
 # Stages:
 #   1. lint      — Code quality checks
 #   2. test      — Unit tests
-#   3. security  — SAST, SCA, Secrets, License scanning
+#   3. security  — SAST, SCA, Secrets, License, SonarQube
 #   4. build     — Verify applications build successfully
 # ============================================================
 
@@ -177,6 +177,33 @@ safety-check:
     paths:
       - backend/safety-report.json
     when: always
+  allow_failure: true
+
+# --- 3g. SonarQube — Code Quality & Security Analysis ---
+sonarqube-analysis:
+  stage: security
+  image: sonarsource/sonar-scanner-cli:latest
+  variables:
+    SONAR_USER_HOME: "${CI_PROJECT_DIR}/.sonar"
+    GIT_DEPTH: "0"
+  cache:
+    key: "${CI_JOB_NAME}"
+    paths:
+      - .sonar/cache
+  script:
+    - echo "========================================="
+    - echo "  SONARQUBE — Code Quality & Security"
+    - echo "========================================="
+    - sonar-scanner
+      -Dsonar.projectKey=devsecops-lbbs-project_lbbs-project-sfwe-402_25ff994f-aacb-482e-b677-f4df8c33461b
+      -Dsonar.projectName=LBBS-SFWE402
+      -Dsonar.sources=backend/app
+      -Dsonar.tests=backend/tests
+      -Dsonar.python.version=3.13
+      -Dsonar.host.url=${SONAR_HOST_URL}
+      -Dsonar.token=${SONAR_TOKEN}
+      -Dsonar.sourceEncoding=UTF-8
+      -Dsonar.qualitygate.wait=true
   allow_failure: true
 
 # =============================================================
