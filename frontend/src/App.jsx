@@ -10,6 +10,7 @@ import DashboardPage from "./pages/DashboardPage";
 import AdminUsersPage from "./pages/AdminUsersPage";
 import AdminEventsPage from "./pages/AdminEventsPage";
 import AdminSchoolsPage from "./pages/AdminSchoolsPage";
+import AdminDonationsPage from "./pages/AdminDonationsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
 import ProtectedRoute from "./components/auth/ProtectedRoute";
@@ -28,19 +29,13 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
           {/* ===== PROTECTED ROUTES ===== */}
-          <Route
-            path="/dashboard"
-            element={
-              <ProtectedRoute>
-                <DashboardPage />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
 
           {/* ===== ADMIN ROUTES ===== */}
           <Route path="/admin/users" element={<ProtectedRoute><AdminUsersPage /></ProtectedRoute>} />
           <Route path="/admin/events" element={<ProtectedRoute><AdminEventsPage /></ProtectedRoute>} />
           <Route path="/admin/schools" element={<ProtectedRoute><AdminSchoolsPage /></ProtectedRoute>} />
+          <Route path="/admin/donations" element={<ProtectedRoute><AdminDonationsPage /></ProtectedRoute>} />
 
           {/* ===== 404 CATCH-ALL ===== */}
           <Route path="*" element={<NotFoundPage />} />
