@@ -11,6 +11,7 @@ import AdminUsersPage from "./pages/AdminUsersPage";
 import AdminEventsPage from "./pages/AdminEventsPage";
 import AdminSchoolsPage from "./pages/AdminSchoolsPage";
 import AdminDonationsPage from "./pages/AdminDonationsPage";
+import AdminSurveysPage from "./pages/AdminSurveysPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
 import ProtectedRoute from "./components/auth/ProtectedRoute";
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="/admin/events" element={<ProtectedRoute><AdminEventsPage /></ProtectedRoute>} />
           <Route path="/admin/schools" element={<ProtectedRoute><AdminSchoolsPage /></ProtectedRoute>} />
           <Route path="/admin/donations" element={<ProtectedRoute><AdminDonationsPage /></ProtectedRoute>} />
+          <Route path="/admin/surveys" element={<ProtectedRoute><AdminSurveysPage /></ProtectedRoute>} />
 
           {/* ===== 404 CATCH-ALL ===== */}
           <Route path="*" element={<NotFoundPage />} />
