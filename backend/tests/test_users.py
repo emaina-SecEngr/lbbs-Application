@@ -90,4 +90,3 @@ def test_no_token_rejected(client):
     """SEC-009: No auth header returns 401."""
     response = client.get("/api/v1/users")
     assert response.status_code == 401
-    

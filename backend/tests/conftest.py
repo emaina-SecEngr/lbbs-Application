@@ -81,7 +81,7 @@ def admin_user(db_session):
     db_session.commit()
     db_session.refresh(user)
 
-    token = create_access_token({"sub": user.id, "role": user.role})
+    token = create_access_token({"sub": str(user.id), "role": user.role})
     return user, token
 
 
@@ -107,7 +107,7 @@ def volunteer_user(db_session):
     db_session.commit()
     db_session.refresh(user)
 
-    token = create_access_token({"sub": user.id, "role": user.role})
+    token = create_access_token({"sub": str(user.id), "role": user.role})
     return user, token
 
 
@@ -133,7 +133,7 @@ def school_admin_user(db_session):
     db_session.commit()
     db_session.refresh(user)
 
-    token = create_access_token({"sub": user.id, "role": user.role})
+    token = create_access_token({"sub": str(user.id), "role": user.role})
     return user, token
 
 
