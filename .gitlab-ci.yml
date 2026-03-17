@@ -6,7 +6,7 @@
 # Stages:
 #   1. lint      — Code quality checks
 #   2. test      — Unit tests
-#   3. security  — SAST, SCA, Secrets, License, SonarQube
+#   3. security  — SAST, SCA, Secrets, License, SonarQube, Snyk
 #   4. build     — Verify applications build successfully
 # ============================================================
 
@@ -204,6 +204,48 @@ sonarqube-analysis:
       -Dsonar.token=${SONAR_TOKEN}
       -Dsonar.sourceEncoding=UTF-8
       -Dsonar.qualitygate.wait=true
+  allow_failure: true
+
+# --- 3h. Snyk — Python Vulnerability & License Scanning ---
+snyk-python:
+  stage: security
+  image: python:3.13-slim
+  script:
+    - pip install -r backend/requirements.txt --quiet
+    - apt-get update && apt-get install -y curl --quiet
+    - curl -sL https://static.snyk.io/cli/latest/snyk-linux -o /usr/local/bin/snyk
+    - chmod +x /usr/local/bin/snyk
+    - echo "========================================="
+    - echo "  SNYK — Python Vulnerability Scan"
+    - echo "========================================="
+    - cd backend
+    - snyk auth ${SNYK_TOKEN}
+    - snyk test --file=requirements.txt --json > snyk-python-report.json || true
+    - snyk test --file=requirements.txt --severity-threshold=high || true
+  artifacts:
+    paths:
+      - backend/snyk-python-report.json
+    when: always
+  allow_failure: true
+
+# --- 3i. Snyk — Node.js Vulnerability & License Scanning ---
+snyk-node:
+  stage: security
+  image: node:20-alpine
+  script:
+    - cd frontend
+    - npm ci --quiet
+    - npm install -g snyk
+    - echo "========================================="
+    - echo "  SNYK — Node.js Vulnerability Scan"
+    - echo "========================================="
+    - snyk auth ${SNYK_TOKEN}
+    - snyk test --json > snyk-node-report.json || true
+    - snyk test --severity-threshold=high || true
+  artifacts:
+    paths:
+      - frontend/snyk-node-report.json
+    when: always
   allow_failure: true
 
 # =============================================================
