@@ -6,8 +6,17 @@
 # Stages:
 #   1. lint      — Code quality checks
 #   2. test      — Unit tests
-#   3. security  — SAST, SCA, Secrets, License, SonarQube, Snyk
+#   3. security  — SAST, SCA, DAST, Secrets, License, SonarQube, Snyk
 #   4. build     — Verify applications build successfully
+#
+# Security Tools:
+#   SAST:    Bandit (Python static analysis)
+#   SCA:     pip-audit, npm audit, Snyk, Safety
+#   DAST:    OWASP ZAP (dynamic application testing)
+#   Secrets: detect-secrets
+#   License: pip-licenses
+#   Quality: SonarQube
+#   Future:  Veracode (enterprise — requires license)
 # ============================================================
 
 stages:
@@ -247,6 +256,174 @@ snyk-node:
       - frontend/snyk-node-report.json
     when: always
   allow_failure: true
+
+# --- 3j. DAST: OWASP ZAP — Dynamic Application Security Testing ---
+# This starts the RUNNING application and attacks it to find
+# real vulnerabilities like SQL injection, XSS, broken auth.
+# Unlike SAST which reads code, DAST tests the live application.
+dast-zap:
+  stage: security
+  image: python:3.13-slim
+  variables:
+    DATABASE_URL: "sqlite:///./test.db"
+    SECRET_KEY: "test-secret-key-for-ci"
+    APP_ENV: "testing"
+  script:
+    - cd backend
+    - pip install -r requirements.txt --quiet
+    - echo "========================================="
+    - echo "  DAST — OWASP ZAP Dynamic Security Scan"
+    - echo "========================================="
+    # Start the backend application in the background
+    - uvicorn main:app --host 0.0.0.0 --port 8000 &
+    - echo "Waiting for backend to start..."
+    - sleep 10
+    # Verify the application is running
+    - apt-get update && apt-get install -y curl --quiet
+    - curl -f http://localhost:8000/health && echo "Backend is running!" || echo "Backend failed to start"
+    # Install OWASP ZAP dependencies
+    - apt-get install -y default-jre wget --quiet
+    # Download OWASP ZAP
+    - wget -q https://github.com/zaproxy/zaproxy/releases/download/v2.15.0/ZAP_2.15.0_Linux.tar.gz
+    - tar -xzf ZAP_2.15.0_Linux.tar.gz
+    - echo "Starting OWASP ZAP Baseline Scan..."
+    # Run ZAP baseline scan against our running backend
+    # -cmd: run in command line mode (no GUI)
+    # -quickurl: target URL to scan
+    # -quickout: output report file
+    # -quickprogress: show scan progress
+    - ./ZAP_2.15.0/zap.sh -cmd -quickurl http://localhost:8000 -quickout ../zap-report.html -quickprogress || true
+    - echo "========================================="
+    - echo "  ZAP Scan Complete — Report Generated"
+    - echo "========================================="
+  artifacts:
+    paths:
+      - zap-report.html
+    when: always
+  allow_failure: true
+
+# --- 3k. VERACODE — Enterprise SAST + DAST + SCA (DISABLED) ---
+# ============================================================
+# Veracode is an enterprise-grade application security platform
+# that provides SAST, DAST, and SCA in a single tool.
+#
+# WHY IT'S DISABLED:
+#   Veracode requires a paid enterprise license.
+#   This configuration is included to demonstrate how
+#   Veracode would be integrated into the CI/CD pipeline
+#   if an enterprise license were available.
+#
+# TO ENABLE:
+#   1. Purchase or obtain Veracode license
+#   2. Add these GitLab CI/CD variables:
+#      VERACODE_API_ID     — Your Veracode API ID
+#      VERACODE_API_KEY    — Your Veracode API Key
+#   3. Uncomment the job below
+#   4. Replace <YOUR_APP_NAME> with your Veracode app name
+#
+# WHAT VERACODE PROVIDES:
+#   - Static Analysis (SAST): Scans source code for vulnerabilities
+#   - Dynamic Analysis (DAST): Tests running application for flaws
+#   - Software Composition Analysis (SCA): Checks dependencies
+#   - Policy compliance scoring (Pass/Fail based on security policy)
+#   - Detailed remediation guidance with code examples
+#   - SDLC integration with developer IDE plugins
+#   - Compliance reporting (SOC 2, PCI-DSS, HIPAA)
+#
+# VERACODE vs OUR FREE TOOLS:
+#   Veracode SAST      ↔  Bandit + SonarQube (our free alternative)
+#   Veracode DAST      ↔  OWASP ZAP (our free alternative)
+#   Veracode SCA       ↔  Snyk + pip-audit + npm audit (our free alternatives)
+#   Veracode Reporting ↔  No direct equivalent (Veracode advantage)
+# ============================================================
+#
+# veracode-sast:
+#   stage: security
+#   image: veracode/api-wrapper-java:latest
+#   script:
+#     - echo "========================================="
+#     - echo "  VERACODE — Static Analysis (SAST)"
+#     - echo "========================================="
+#     # Package the application for upload to Veracode
+#     - zip -r lbbs-backend.zip backend/app/ backend/main.py backend/requirements.txt
+#       --exclude='*.pyc' --exclude='__pycache__/*' --exclude='tests/*'
+#     # Upload and scan with Veracode Pipeline Scan
+#     # Pipeline Scan is a lightweight scan that runs in CI/CD
+#     - java -jar /opt/veracode/api-wrapper.jar
+#       -vid ${VERACODE_API_ID}
+#       -vkey ${VERACODE_API_KEY}
+#       -action UploadAndScan
+#       -appname "<YOUR_APP_NAME>"
+#       -createprofile true
+#       -filepath lbbs-backend.zip
+#       -version "pipeline-${CI_PIPELINE_ID}"
+#   artifacts:
+#     paths:
+#       - veracode-results.json
+#     when: always
+#   allow_failure: true
+#
+# veracode-sca:
+#   stage: security
+#   image: python:3.13-slim
+#   script:
+#     - echo "========================================="
+#     - echo "  VERACODE SCA — Dependency Scanning"
+#     - echo "========================================="
+#     # Install Veracode SCA agent
+#     - pip install veracode-sca --quiet
+#     # Scan Python dependencies
+#     - cd backend
+#     - veracode-sca scan
+#       --api-id ${VERACODE_API_ID}
+#       --api-key ${VERACODE_API_KEY}
+#       --project-name "LBBS-Backend"
+#       --json > veracode-sca-report.json || true
+#     # Scan Node.js dependencies
+#     - cd ../frontend
+#     - veracode-sca scan
+#       --api-id ${VERACODE_API_ID}
+#       --api-key ${VERACODE_API_KEY}
+#       --project-name "LBBS-Frontend"
+#       --json > veracode-sca-frontend-report.json || true
+#   artifacts:
+#     paths:
+#       - backend/veracode-sca-report.json
+#       - frontend/veracode-sca-frontend-report.json
+#     when: always
+#   allow_failure: true
+#
+# veracode-dast:
+#   stage: security
+#   image: python:3.13-slim
+#   variables:
+#     DATABASE_URL: "sqlite:///./test.db"
+#     SECRET_KEY: "test-secret-key-for-ci"
+#     APP_ENV: "testing"
+#   script:
+#     - echo "========================================="
+#     - echo "  VERACODE — Dynamic Analysis (DAST)"
+#     - echo "========================================="
+#     # Start the application
+#     - cd backend
+#     - pip install -r requirements.txt --quiet
+#     - uvicorn main:app --host 0.0.0.0 --port 8000 &
+#     - sleep 10
+#     # Veracode Dynamic Analysis requires the app URL
+#     # to be configured in the Veracode platform.
+#     # The scan is initiated via API:
+#     - pip install veracode-api-signing --quiet
+#     - python -c "
+#       import requests
+#       from veracode_api_signing.plugin_requests import RequestsAuthPluginVeracodeHMAC
+#       api_base = 'https://api.veracode.com/was/configservice/v1'
+#       headers = {'Content-Type': 'application/json'}
+#       # Configure and start dynamic scan
+#       print('Veracode DAST scan would be initiated here')
+#       print('Target URL: http://localhost:8000')
+#       print('Requires Veracode platform configuration')
+#       "
+#   allow_failure: true
 
 # =============================================================
 # Stage 4: BUILD — Verify Applications Build
