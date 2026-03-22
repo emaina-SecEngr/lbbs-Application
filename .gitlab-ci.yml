@@ -1,22 +1,34 @@
 # ============================================================
-# LBBS GitLab CI/CD — DevSecOps Pipeline
+# LBBS GitLab CI/CD — Complete DevSecOps Pipeline
 # ============================================================
 # SFWE 402 — DevSecOps Learning Pipeline
+# Author: Eliud Maina
+# University of Arizona — College of Engineering
 #
-# Stages:
-#   1. lint      — Code quality checks
-#   2. test      — Unit tests
-#   3. security  — SAST, SCA, DAST, Secrets, License, SonarQube, Snyk
-#   4. build     — Verify applications build successfully
+# PIPELINE OVERVIEW:
+#   Stage 1: lint      — Code quality checks (2 jobs)
+#   Stage 2: test      — Unit tests (1 job)
+#   Stage 3: security  — Complete security suite (13 jobs)
+#   Stage 4: build     — Build verification (2 jobs)
+#   Stage 5: deploy    — AWS deployment (COMMENTED — enable when AWS ready)
 #
-# Security Tools:
-#   SAST:    Bandit (Python static analysis)
-#   SCA:     pip-audit, npm audit, Snyk, Safety
-#   DAST:    OWASP ZAP (dynamic application testing)
-#   Secrets: detect-secrets
-#   License: pip-licenses
-#   Quality: SonarQube
-#   Future:  Veracode (enterprise — requires license)
+# SECURITY TESTING COVERAGE:
+#   SAST:      Bandit (static code analysis)
+#   SCA:       pip-audit, npm audit, Snyk, Safety (dependency scanning)
+#   Secrets:   detect-secrets (credential scanning)
+#   License:   pip-licenses (license compliance)
+#   Quality:   SonarQube (code quality + security)
+#   DAST:      OWASP ZAP (dynamic application security testing)
+#   IaC:       Checkov (infrastructure as code scanning)
+#   Container: Hadolint (Dockerfile linting)
+#              Trivy (container vulnerability scanning)
+#
+# DEPLOYMENT (COMMENTED — FOR LEARNING):
+#   Terraform: Infrastructure as Code (AWS provisioning)
+#   Docker:    Build and push images to ECR
+#   ECS:       Deploy containers to AWS Fargate
+#   K8s:       Kubernetes deployment (alternative to ECS)
+#   ArgoCD:    GitOps continuous delivery
 # ============================================================
 
 stages:
@@ -24,9 +36,20 @@ stages:
   - test
   - security
   - build
+  # - deploy          # ← UNCOMMENT when AWS is configured
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+  # ── AWS Variables (uncomment when AWS is configured) ──
+  # AWS_REGION: "us-west-2"
+  # AWS_ACCOUNT_ID: "123456789012"
+  # ECR_REGISTRY: "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+  # ECR_BACKEND_REPO: "${ECR_REGISTRY}/lbbs-backend"
+  # ECR_FRONTEND_REPO: "${ECR_REGISTRY}/lbbs-frontend"
+  # ECS_CLUSTER: "lbbs-production"
+  # ECS_BACKEND_SERVICE: "lbbs-backend-service"
+  # ECS_FRONTEND_SERVICE: "lbbs-frontend-service"
+  # KUBE_NAMESPACE: "lbbs-production"
 
 cache:
   paths:
@@ -258,172 +281,116 @@ snyk-node:
   allow_failure: true
 
 # --- 3j. DAST: OWASP ZAP — Dynamic Application Security Testing ---
-# This starts the RUNNING application and attacks it to find
-# real vulnerabilities like SQL injection, XSS, broken auth.
-# Unlike SAST which reads code, DAST tests the live application.
 dast-zap:
   stage: security
   image: python:3.13-slim
   variables:
     DATABASE_URL: "sqlite:///./test.db"
-    SECRET_KEY: "test-secret-key-for-ci"
+    SECRET_KEY: "test-secret-key-for-dast"
     APP_ENV: "testing"
   script:
+    - echo "========================================="
+    - echo "  DAST — OWASP ZAP Baseline Scan"
+    - echo "========================================="
     - cd backend
     - pip install -r requirements.txt --quiet
-    - echo "========================================="
-    - echo "  DAST — OWASP ZAP Dynamic Security Scan"
-    - echo "========================================="
-    # Start the backend application in the background
     - uvicorn main:app --host 0.0.0.0 --port 8000 &
-    - echo "Waiting for backend to start..."
-    - sleep 10
-    # Verify the application is running
+    - sleep 5
     - apt-get update && apt-get install -y curl --quiet
-    - curl -f http://localhost:8000/health && echo "Backend is running!" || echo "Backend failed to start"
-    # Install OWASP ZAP dependencies
+    - curl -f http://localhost:8000/health && echo "App is running!" || exit 1
     - apt-get install -y default-jre wget --quiet
-    # Download OWASP ZAP
-    - wget -q https://github.com/zaproxy/zaproxy/releases/download/v2.15.0/ZAP_2.15.0_Linux.tar.gz
-    - tar -xzf ZAP_2.15.0_Linux.tar.gz
-    - echo "Starting OWASP ZAP Baseline Scan..."
-    # Run ZAP baseline scan against our running backend
-    # -cmd: run in command line mode (no GUI)
-    # -quickurl: target URL to scan
-    # -quickout: output report file
-    # -quickprogress: show scan progress
-    - ./ZAP_2.15.0/zap.sh -cmd -quickurl http://localhost:8000 -quickout ../zap-report.html -quickprogress || true
-    - echo "========================================="
-    - echo "  ZAP Scan Complete — Report Generated"
-    - echo "========================================="
+    - wget -q https://github.com/zaproxy/zaproxy/releases/download/v2.16.1/ZAP_2.16.1_Linux.tar.gz
+    - tar -xzf ZAP_2.16.1_Linux.tar.gz
+    - echo "--- Scanning API endpoints ---"
+    - ./ZAP_2.16.1/zap.sh -cmd
+      -quickurl http://localhost:8000
+      -quickout /tmp/zap-report.html
+      -quickprogress || true
+    - cp /tmp/zap-report.html ../zap-report.html || true
+    - curl -s http://localhost:8000/openapi.json > openapi.json
+    - echo "--- ZAP Scan Complete ---"
   artifacts:
     paths:
       - zap-report.html
     when: always
   allow_failure: true
 
-# --- 3k. VERACODE — Enterprise SAST + DAST + SCA (DISABLED) ---
-# ============================================================
-# Veracode is an enterprise-grade application security platform
-# that provides SAST, DAST, and SCA in a single tool.
-#
-# WHY IT'S DISABLED:
-#   Veracode requires a paid enterprise license.
-#   This configuration is included to demonstrate how
-#   Veracode would be integrated into the CI/CD pipeline
-#   if an enterprise license were available.
-#
-# TO ENABLE:
-#   1. Purchase or obtain Veracode license
-#   2. Add these GitLab CI/CD variables:
-#      VERACODE_API_ID     — Your Veracode API ID
-#      VERACODE_API_KEY    — Your Veracode API Key
-#   3. Uncomment the job below
-#   4. Replace <YOUR_APP_NAME> with your Veracode app name
-#
-# WHAT VERACODE PROVIDES:
-#   - Static Analysis (SAST): Scans source code for vulnerabilities
-#   - Dynamic Analysis (DAST): Tests running application for flaws
-#   - Software Composition Analysis (SCA): Checks dependencies
-#   - Policy compliance scoring (Pass/Fail based on security policy)
-#   - Detailed remediation guidance with code examples
-#   - SDLC integration with developer IDE plugins
-#   - Compliance reporting (SOC 2, PCI-DSS, HIPAA)
-#
-# VERACODE vs OUR FREE TOOLS:
-#   Veracode SAST      ↔  Bandit + SonarQube (our free alternative)
-#   Veracode DAST      ↔  OWASP ZAP (our free alternative)
-#   Veracode SCA       ↔  Snyk + pip-audit + npm audit (our free alternatives)
-#   Veracode Reporting ↔  No direct equivalent (Veracode advantage)
-# ============================================================
-#
-# veracode-sast:
-#   stage: security
-#   image: veracode/api-wrapper-java:latest
-#   script:
-#     - echo "========================================="
-#     - echo "  VERACODE — Static Analysis (SAST)"
-#     - echo "========================================="
-#     # Package the application for upload to Veracode
-#     - zip -r lbbs-backend.zip backend/app/ backend/main.py backend/requirements.txt
-#       --exclude='*.pyc' --exclude='__pycache__/*' --exclude='tests/*'
-#     # Upload and scan with Veracode Pipeline Scan
-#     # Pipeline Scan is a lightweight scan that runs in CI/CD
-#     - java -jar /opt/veracode/api-wrapper.jar
-#       -vid ${VERACODE_API_ID}
-#       -vkey ${VERACODE_API_KEY}
-#       -action UploadAndScan
-#       -appname "<YOUR_APP_NAME>"
-#       -createprofile true
-#       -filepath lbbs-backend.zip
-#       -version "pipeline-${CI_PIPELINE_ID}"
-#   artifacts:
-#     paths:
-#       - veracode-results.json
-#     when: always
-#   allow_failure: true
-#
-# veracode-sca:
-#   stage: security
-#   image: python:3.13-slim
-#   script:
-#     - echo "========================================="
-#     - echo "  VERACODE SCA — Dependency Scanning"
-#     - echo "========================================="
-#     # Install Veracode SCA agent
-#     - pip install veracode-sca --quiet
-#     # Scan Python dependencies
-#     - cd backend
-#     - veracode-sca scan
-#       --api-id ${VERACODE_API_ID}
-#       --api-key ${VERACODE_API_KEY}
-#       --project-name "LBBS-Backend"
-#       --json > veracode-sca-report.json || true
-#     # Scan Node.js dependencies
-#     - cd ../frontend
-#     - veracode-sca scan
-#       --api-id ${VERACODE_API_ID}
-#       --api-key ${VERACODE_API_KEY}
-#       --project-name "LBBS-Frontend"
-#       --json > veracode-sca-frontend-report.json || true
-#   artifacts:
-#     paths:
-#       - backend/veracode-sca-report.json
-#       - frontend/veracode-sca-frontend-report.json
-#     when: always
-#   allow_failure: true
-#
-# veracode-dast:
-#   stage: security
-#   image: python:3.13-slim
-#   variables:
-#     DATABASE_URL: "sqlite:///./test.db"
-#     SECRET_KEY: "test-secret-key-for-ci"
-#     APP_ENV: "testing"
-#   script:
-#     - echo "========================================="
-#     - echo "  VERACODE — Dynamic Analysis (DAST)"
-#     - echo "========================================="
-#     # Start the application
-#     - cd backend
-#     - pip install -r requirements.txt --quiet
-#     - uvicorn main:app --host 0.0.0.0 --port 8000 &
-#     - sleep 10
-#     # Veracode Dynamic Analysis requires the app URL
-#     # to be configured in the Veracode platform.
-#     # The scan is initiated via API:
-#     - pip install veracode-api-signing --quiet
-#     - python -c "
-#       import requests
-#       from veracode_api_signing.plugin_requests import RequestsAuthPluginVeracodeHMAC
-#       api_base = 'https://api.veracode.com/was/configservice/v1'
-#       headers = {'Content-Type': 'application/json'}
-#       # Configure and start dynamic scan
-#       print('Veracode DAST scan would be initiated here')
-#       print('Target URL: http://localhost:8000')
-#       print('Requires Veracode platform configuration')
-#       "
-#   allow_failure: true
+# --- 3k. IaC Security: Checkov — Infrastructure as Code Scanning ---
+iac-checkov:
+  stage: security
+  image: python:3.13-slim
+  script:
+    - pip install checkov --quiet
+    - echo "========================================="
+    - echo "  IaC SECURITY — Checkov Scan"
+    - echo "========================================="
+    - echo "--- Scanning Dockerfiles ---"
+    - checkov --file backend/Dockerfile --framework dockerfile --output json > checkov-backend-dockerfile.json || true
+    - checkov --file backend/Dockerfile --framework dockerfile --compact || true
+    - echo "--- Scanning Frontend Dockerfile ---"
+    - checkov --file frontend/Dockerfile --framework dockerfile --output json > checkov-frontend-dockerfile.json || true
+    - checkov --file frontend/Dockerfile --framework dockerfile --compact || true
+    - echo "--- Scanning docker-compose.yml ---"
+    - checkov --file docker-compose.yml --framework docker-compose --output json > checkov-compose.json || true
+    - checkov --file docker-compose.yml --framework docker-compose --compact || true
+    - echo "--- Checkov Scan Complete ---"
+  artifacts:
+    paths:
+      - checkov-backend-dockerfile.json
+      - checkov-frontend-dockerfile.json
+      - checkov-compose.json
+    when: always
+  allow_failure: true
+
+# --- 3l. Container Security: Hadolint — Dockerfile Best Practices ---
+dockerfile-lint:
+  stage: security
+  image: hadolint/hadolint:latest-alpine
+  script:
+    - echo "========================================="
+    - echo "  CONTAINER — Hadolint Dockerfile Lint"
+    - echo "========================================="
+    - echo "--- Backend Dockerfile ---"
+    - hadolint backend/Dockerfile --format json > hadolint-backend.json || true
+    - hadolint backend/Dockerfile || true
+    - echo "--- Frontend Dockerfile ---"
+    - hadolint frontend/Dockerfile --format json > hadolint-frontend.json || true
+    - hadolint frontend/Dockerfile || true
+    - echo "--- Hadolint Complete ---"
+  artifacts:
+    paths:
+      - hadolint-backend.json
+      - hadolint-frontend.json
+    when: always
+  allow_failure: true
+
+# --- 3m. Container Security: Trivy — Image Vulnerability Scanning ---
+trivy-scan:
+  stage: security
+  image: python:3.13-slim
+  script:
+    - apt-get update && apt-get install -y curl --quiet
+    - curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+    - echo "========================================="
+    - echo "  CONTAINER — Trivy Vulnerability Scan"
+    - echo "========================================="
+    - echo "--- Scanning Python base image ---"
+    - trivy image --severity HIGH,CRITICAL --format json --output trivy-python.json python:3.13-slim || true
+    - trivy image --severity HIGH,CRITICAL python:3.13-slim || true
+    - echo "--- Scanning Node base image ---"
+    - trivy image --severity HIGH,CRITICAL --format json --output trivy-node.json node:20-alpine || true
+    - trivy image --severity HIGH,CRITICAL node:20-alpine || true
+    - echo "--- Scanning project files ---"
+    - trivy fs --security-checks vuln,secret,config --format json --output trivy-fs.json . || true
+    - trivy fs --security-checks vuln,secret,config . || true
+    - echo "--- Trivy Scan Complete ---"
+  artifacts:
+    paths:
+      - trivy-python.json
+      - trivy-node.json
+      - trivy-fs.json
+    when: always
+  allow_failure: true
 
 # =============================================================
 # Stage 4: BUILD — Verify Applications Build
@@ -454,3 +421,357 @@ frontend-build:
     - echo "Frontend builds successfully"
   only:
     - main
+
+# =============================================================
+# Stage 5: DEPLOY — AWS Deployment (COMMENTED FOR LEARNING)
+# =============================================================
+# ┌─────────────────────────────────────────────────────────┐
+# │  INSTRUCTIONS TO ENABLE AWS DEPLOYMENT:                  │
+# │                                                          │
+# │  1. Create AWS account or use AWS Academy                │
+# │  2. Add these GitLab CI/CD variables:                    │
+# │     - AWS_ACCESS_KEY_ID                                  │
+# │     - AWS_SECRET_ACCESS_KEY                              │
+# │     - AWS_REGION (e.g., us-west-2)                       │
+# │     - AWS_ACCOUNT_ID (your 12-digit account ID)          │
+# │  3. Create ECR repositories:                             │
+# │     aws ecr create-repository --repository-name lbbs-backend  │
+# │     aws ecr create-repository --repository-name lbbs-frontend │
+# │  4. Create ECS cluster:                                  │
+# │     aws ecs create-cluster --cluster-name lbbs-production│
+# │  5. Uncomment the deploy stage above and jobs below      │
+# │  6. Push to main branch to trigger deployment            │
+# └─────────────────────────────────────────────────────────┘
+
+# ── 5a. TERRAFORM — Infrastructure as Code ──
+# PURPOSE: Creates/manages all AWS resources automatically
+# REQUIRES: terraform/ directory with .tf files, AWS credentials
+#
+# terraform-plan:
+#   stage: deploy
+#   image: hashicorp/terraform:latest
+#   script:
+#     - echo "========================================="
+#     - echo "  TERRAFORM — Infrastructure Plan"
+#     - echo "========================================="
+#     - cd terraform
+#     - terraform init
+#     # Show what will be created/changed WITHOUT applying
+#     - terraform plan -out=tfplan
+#     - echo "--- Review the plan above ---"
+#     - echo "--- If approved, terraform-apply will execute it ---"
+#   artifacts:
+#     paths:
+#       - terraform/tfplan
+#   only:
+#     - main
+#   # Manual approval required — click to run
+#   when: manual
+#
+# terraform-apply:
+#   stage: deploy
+#   image: hashicorp/terraform:latest
+#   script:
+#     - echo "========================================="
+#     - echo "  TERRAFORM — Apply Infrastructure"
+#     - echo "========================================="
+#     - cd terraform
+#     - terraform init
+#     # Apply the approved plan
+#     - terraform apply -auto-approve tfplan
+#     - echo "--- Infrastructure updated ---"
+#     - terraform output
+#   dependencies:
+#     - terraform-plan
+#   only:
+#     - main
+#   # Manual approval — prevents accidental infrastructure changes
+#   when: manual
+#
+# # ── TERRAFORM DRIFT DETECTION ──
+# # Runs on schedule to detect unauthorized changes
+# terraform-drift-check:
+#   stage: deploy
+#   image: hashicorp/terraform:latest
+#   script:
+#     - echo "========================================="
+#     - echo "  TERRAFORM — Drift Detection"
+#     - echo "========================================="
+#     - cd terraform
+#     - terraform init
+#     - terraform plan -detailed-exitcode
+#     # Exit code 0 = no changes (in sync)
+#     # Exit code 2 = drift detected!
+#     - if [ $? -eq 2 ]; then
+#         echo "⚠️ DRIFT DETECTED! Infrastructure doesn't match code!";
+#         echo "Someone changed AWS resources outside of Terraform.";
+#         echo "Run 'terraform apply' to fix, or update .tf files.";
+#         exit 1;
+#       else
+#         echo "✅ No drift — infrastructure matches code.";
+#       fi
+#   only:
+#     - schedules
+#   # Set up a scheduled pipeline in GitLab:
+#   # Settings → CI/CD → Pipeline schedules → Every hour
+
+# ── TERRAFORM SECURITY SCANNING ──
+# tfsec-scan:
+#   stage: security
+#   image: aquasec/tfsec:latest
+#   script:
+#     - echo "========================================="
+#     - echo "  TFSEC — Terraform Security Scan"
+#     - echo "========================================="
+#     - tfsec terraform/ --format json > tfsec-report.json || true
+#     - tfsec terraform/ || true
+#     # Checks for:
+#     #   ❌ S3 buckets without encryption
+#     #   ❌ Security groups open to 0.0.0.0/0
+#     #   ❌ RDS without encryption at rest
+#     #   ❌ Missing CloudTrail logging
+#     #   ❌ IAM policies too permissive
+#   artifacts:
+#     paths:
+#       - tfsec-report.json
+#     when: always
+#   allow_failure: true
+
+# ── 5b. DOCKER BUILD & PUSH TO ECR ──
+# PURPOSE: Builds Docker images and pushes to AWS container registry
+# REQUIRES: AWS credentials, ECR repositories created
+#
+# docker-build-push:
+#   stage: deploy
+#   image: docker:latest
+#   services:
+#     - docker:dind
+#   variables:
+#     DOCKER_TLS_CERTDIR: ""
+#   script:
+#     - echo "========================================="
+#     - echo "  DOCKER — Build & Push to ECR"
+#     - echo "========================================="
+#     # Login to ECR
+#     - apk add --no-cache aws-cli
+#     - aws ecr get-login-password --region ${AWS_REGION}
+#       | docker login --username AWS --password-stdin ${ECR_REGISTRY}
+#     #
+#     # Build and push backend image
+#     - echo "--- Building backend image ---"
+#     - docker build -t ${ECR_BACKEND_REPO}:${CI_COMMIT_SHA} ./backend
+#     - docker tag ${ECR_BACKEND_REPO}:${CI_COMMIT_SHA} ${ECR_BACKEND_REPO}:latest
+#     - docker push ${ECR_BACKEND_REPO}:${CI_COMMIT_SHA}
+#     - docker push ${ECR_BACKEND_REPO}:latest
+#     #
+#     # Build and push frontend image
+#     - echo "--- Building frontend image ---"
+#     - docker build -t ${ECR_FRONTEND_REPO}:${CI_COMMIT_SHA} ./frontend
+#     - docker tag ${ECR_FRONTEND_REPO}:${CI_COMMIT_SHA} ${ECR_FRONTEND_REPO}:latest
+#     - docker push ${ECR_FRONTEND_REPO}:${CI_COMMIT_SHA}
+#     - docker push ${ECR_FRONTEND_REPO}:latest
+#     #
+#     - echo "--- Images pushed to ECR ---"
+#     - echo "Backend:  ${ECR_BACKEND_REPO}:${CI_COMMIT_SHA}"
+#     - echo "Frontend: ${ECR_FRONTEND_REPO}:${CI_COMMIT_SHA}"
+#   only:
+#     - main
+
+# ── 5c. DEPLOY TO AWS ECS (Fargate) ──
+# PURPOSE: Updates running containers with new Docker images
+# REQUIRES: ECS cluster and services created (via Terraform)
+#
+# deploy-ecs:
+#   stage: deploy
+#   image: amazon/aws-cli:latest
+#   script:
+#     - echo "========================================="
+#     - echo "  AWS ECS — Deploy to Fargate"
+#     - echo "========================================="
+#     #
+#     # Force new deployment — pulls latest image
+#     - echo "--- Deploying backend ---"
+#     - aws ecs update-service
+#       --cluster ${ECS_CLUSTER}
+#       --service ${ECS_BACKEND_SERVICE}
+#       --force-new-deployment
+#       --region ${AWS_REGION}
+#     #
+#     - echo "--- Deploying frontend ---"
+#     - aws ecs update-service
+#       --cluster ${ECS_CLUSTER}
+#       --service ${ECS_FRONTEND_SERVICE}
+#       --force-new-deployment
+#       --region ${AWS_REGION}
+#     #
+#     # Wait for deployment to stabilize
+#     - echo "--- Waiting for backend to stabilize ---"
+#     - aws ecs wait services-stable
+#       --cluster ${ECS_CLUSTER}
+#       --services ${ECS_BACKEND_SERVICE}
+#       --region ${AWS_REGION}
+#     #
+#     - echo "--- Deployment complete! ---"
+#     - echo "Backend:  Running on ECS Fargate"
+#     - echo "Frontend: Running on ECS Fargate"
+#   dependencies:
+#     - docker-build-push
+#   only:
+#     - main
+#   # Manual deployment — click to deploy (safety net)
+#   when: manual
+
+# ── 5d. DEPLOY TO KUBERNETES (Alternative to ECS) ──
+# PURPOSE: Deploys to Kubernetes cluster instead of ECS
+# REQUIRES: kubectl configured, Kubernetes cluster running
+#
+# deploy-kubernetes:
+#   stage: deploy
+#   image: bitnami/kubectl:latest
+#   script:
+#     - echo "========================================="
+#     - echo "  KUBERNETES — Deploy to Cluster"
+#     - echo "========================================="
+#     #
+#     # Update image tags in deployment files
+#     - sed -i "s|lbbs-backend:latest|${ECR_BACKEND_REPO}:${CI_COMMIT_SHA}|g" k8s/backend-deployment.yaml
+#     - sed -i "s|lbbs-frontend:latest|${ECR_FRONTEND_REPO}:${CI_COMMIT_SHA}|g" k8s/frontend-deployment.yaml
+#     #
+#     # Apply Kubernetes manifests
+#     - echo "--- Applying namespace ---"
+#     - kubectl apply -f k8s/namespace.yaml
+#     - echo "--- Applying secrets ---"
+#     - kubectl apply -f k8s/secrets.yaml
+#     - echo "--- Deploying backend ---"
+#     - kubectl apply -f k8s/backend-deployment.yaml
+#     - kubectl apply -f k8s/backend-service.yaml
+#     - echo "--- Deploying frontend ---"
+#     - kubectl apply -f k8s/frontend-deployment.yaml
+#     - kubectl apply -f k8s/frontend-service.yaml
+#     - echo "--- Applying auto-scaling ---"
+#     - kubectl apply -f k8s/hpa.yaml
+#     #
+#     # Wait for rollout
+#     - echo "--- Waiting for rollout ---"
+#     - kubectl rollout status deployment/lbbs-backend -n ${KUBE_NAMESPACE} --timeout=300s
+#     - kubectl rollout status deployment/lbbs-frontend -n ${KUBE_NAMESPACE} --timeout=300s
+#     #
+#     - echo "--- Kubernetes deployment complete! ---"
+#     - kubectl get pods -n ${KUBE_NAMESPACE}
+#     - kubectl get services -n ${KUBE_NAMESPACE}
+#   only:
+#     - main
+#   when: manual
+
+# ── 5e. ARGOCD GITOPS SYNC ──
+# PURPOSE: Triggers ArgoCD to sync Kubernetes state with Git
+# REQUIRES: ArgoCD installed on Kubernetes cluster
+#
+# argocd-sync:
+#   stage: deploy
+#   image: argoproj/argocd:latest
+#   script:
+#     - echo "========================================="
+#     - echo "  ARGOCD — GitOps Sync"
+#     - echo "========================================="
+#     #
+#     # Login to ArgoCD
+#     - argocd login ${ARGOCD_SERVER}
+#       --username admin
+#       --password ${ARGOCD_PASSWORD}
+#       --insecure
+#     #
+#     # Sync the application (force Kubernetes to match Git)
+#     - echo "--- Syncing LBBS application ---"
+#     - argocd app sync lbbs-production --force
+#     #
+#     # Wait for sync to complete
+#     - argocd app wait lbbs-production --timeout 300
+#     #
+#     # Check health
+#     - echo "--- Application health ---"
+#     - argocd app get lbbs-production
+#     #
+#     # WHAT ARGOCD DOES:
+#     # 1. Reads k8s/ folder from Git (the DESIRED state)
+#     # 2. Compares to what's running in Kubernetes (ACTUAL state)
+#     # 3. If different → updates Kubernetes to match Git
+#     # 4. If someone manually changed Kubernetes → reverts it!
+#     # 5. Continuous monitoring — checks every 3 minutes
+#     #
+#     # This ensures:
+#     #   Git = single source of truth
+#     #   No manual kubectl changes survive
+#     #   Everything auditable through Git history
+#   only:
+#     - main
+#   when: manual
+
+# ── 5f. POST-DEPLOYMENT HEALTH CHECK ──
+# PURPOSE: Verifies the deployed app is working correctly
+# REQUIRES: App deployed to a reachable URL
+#
+# health-check:
+#   stage: deploy
+#   image: curlimages/curl:latest
+#   script:
+#     - echo "========================================="
+#     - echo "  HEALTH CHECK — Post-Deployment"
+#     - echo "========================================="
+#     #
+#     # Check backend health endpoint
+#     - echo "--- Checking backend ---"
+#     - curl -f https://api.lbbs.lifebeyondthebooksaz.org/health || exit 1
+#     - echo "Backend: HEALTHY ✅"
+#     #
+#     # Check frontend loads
+#     - echo "--- Checking frontend ---"
+#     - curl -f https://lbbs.lifebeyondthebooksaz.org || exit 1
+#     - echo "Frontend: HEALTHY ✅"
+#     #
+#     # Check API responds
+#     - echo "--- Checking API ---"
+#     - curl -f https://api.lbbs.lifebeyondthebooksaz.org/docs || exit 1
+#     - echo "API Docs: HEALTHY ✅"
+#     #
+#     - echo "--- All health checks passed! ---"
+#   dependencies:
+#     - deploy-ecs    # or deploy-kubernetes
+#   only:
+#     - main
+#   when: manual
+
+# ── 5g. ROLLBACK (Emergency) ──
+# PURPOSE: Quickly revert to the previous working version
+# REQUIRES: Previous Docker image tags stored
+#
+# rollback:
+#   stage: deploy
+#   image: amazon/aws-cli:latest
+#   script:
+#     - echo "========================================="
+#     - echo "  ⚠️ ROLLBACK — Reverting to Previous Version"
+#     - echo "========================================="
+#     #
+#     # ECS Rollback: Re-deploy previous task definition
+#     - PREV_TASK=$(aws ecs describe-services
+#       --cluster ${ECS_CLUSTER}
+#       --services ${ECS_BACKEND_SERVICE}
+#       --query 'services[0].deployments[1].taskDefinition'
+#       --output text)
+#     - echo "Rolling back to: ${PREV_TASK}"
+#     - aws ecs update-service
+#       --cluster ${ECS_CLUSTER}
+#       --service ${ECS_BACKEND_SERVICE}
+#       --task-definition ${PREV_TASK}
+#       --region ${AWS_REGION}
+#     #
+#     # Kubernetes Rollback (alternative):
+#     # kubectl rollout undo deployment/lbbs-backend -n ${KUBE_NAMESPACE}
+#     # kubectl rollout undo deployment/lbbs-frontend -n ${KUBE_NAMESPACE}
+#     #
+#     - echo "--- Rollback complete! ---"
+#   only:
+#     - main
+#   # MANUAL ONLY — emergency use
+#   when: manual
