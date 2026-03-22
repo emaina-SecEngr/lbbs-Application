@@ -26,8 +26,10 @@ from app.models.donation import Donation  # noqa: F401
 
 # Import route handlers
 from app.routes.auth import router as auth_router
+from app.routes.scim import router as scim_router
 from app.routes.users import router as users_router
 from app.routes.events import router as events_router
+from app.routes.sso import router as sso_router
 from app.routes.schools import router as schools_router
 from app.routes.volunteers import router as volunteers_router
 from app.routes.donations import router as donations_router
@@ -76,6 +78,8 @@ app.include_router(schools_router, prefix="/api/v1")
 app.include_router(volunteers_router, prefix="/api/v1")
 app.include_router(donations_router, prefix="/api/v1")
 app.include_router(surveys_router, prefix="/api/v1")
+app.include_router(scim_router)  # SCIM uses /scim/v2 prefix (industry standard)
+app.include_router(sso_router)  # SSO uses /sso prefix (Okta integration)
 
 
 @app.get("/", tags=["Status"])
