@@ -1,22 +1,23 @@
 # ============================================================
 # LBBS Terraform — WAF (Web Application Firewall)
 # ============================================================
-# Protects the application from common web attacks.
-# Sits in front of the ALB and blocks malicious requests.
-# ============================================================
 
 resource "aws_wafv2_web_acl" "lbbs" {
   name        = "${var.project_name}-waf"
   description = "WAF rules for LBBS application"
   scope       = "REGIONAL"
 
-  default_action { allow {} }
+  default_action {
+    allow {}
+  }
 
-  # ── Rule 1: Block SQL Injection ──
   rule {
     name     = "block-sql-injection"
     priority = 1
-    override_action { none {} }
+
+    override_action {
+      none {}
+    }
 
     statement {
       managed_rule_group_statement {
@@ -32,11 +33,13 @@ resource "aws_wafv2_web_acl" "lbbs" {
     }
   }
 
-  # ── Rule 2: Block Common Exploits ──
   rule {
     name     = "block-common-exploits"
     priority = 2
-    override_action { none {} }
+
+    override_action {
+      none {}
+    }
 
     statement {
       managed_rule_group_statement {
@@ -52,16 +55,17 @@ resource "aws_wafv2_web_acl" "lbbs" {
     }
   }
 
-  # ── Rule 3: Rate Limiting (prevent DDoS) ──
   rule {
     name     = "rate-limit"
     priority = 3
 
-    action { block {} }
+    action {
+      block {}
+    }
 
     statement {
       rate_based_statement {
-        limit              = 2000  # Max 2000 requests per 5 minutes per IP
+        limit              = 2000
         aggregate_key_type = "IP"
       }
     }
@@ -82,7 +86,6 @@ resource "aws_wafv2_web_acl" "lbbs" {
   tags = { Name = "${var.project_name}-waf" }
 }
 
-# Attach WAF to the Load Balancer
 resource "aws_wafv2_web_acl_association" "lbbs" {
   resource_arn = aws_lb.lbbs.arn
   web_acl_arn  = aws_wafv2_web_acl.lbbs.arn

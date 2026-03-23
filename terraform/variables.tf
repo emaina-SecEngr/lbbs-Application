@@ -34,7 +34,7 @@ variable "admin_users" {
       role     = "admin"
     },
   ]
-
+}
 
 variable "school_districts" {
   description = "List of school districts for IAM group creation"
@@ -68,33 +68,29 @@ variable "okta_saml_metadata_url" {
   type        = string
   default     = ""
 }
-# ── Database ──
+
 variable "db_password" {
   description = "PostgreSQL database password"
   type        = string
-  sensitive   = true  # Never shown in logs
-  default     = ""
+  sensitive   = true
+  default     = "ChangeMe123!"
 }
 
-# ── Secrets ──
 variable "jwt_secret_key" {
   description = "JWT signing key"
   type        = string
   sensitive   = true
-  default     = ""
+  default     = "change-this-in-production"
 }
 
-# ── Domain ──
 variable "domain_name" {
   description = "Domain name for the application"
   type        = string
   default     = "lbbs.lifebeyondthebooksaz.org"
 }
 
-# ── Alerts ──
 variable "alert_email" {
   description = "Email for CloudWatch alerts"
   type        = string
   default     = "emaina@arizona.edu"
 }
-

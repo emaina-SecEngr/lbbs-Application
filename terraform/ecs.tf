@@ -120,7 +120,7 @@ resource "aws_ecs_service" "backend" {
     rollback = true  # Auto-rollback if deployment fails
   }
 
-  depends_on = [aws_lb_listener.https]
+  depends_on = [aws_lb_listener.http]
 }
 
 # ── Auto-Scaling ──

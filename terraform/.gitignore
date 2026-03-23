@@ -1,0 +1,19 @@
+cat > terraform/.gitignore << 'EOF'
+# Terraform provider plugins (large binary files)
+.terraform/
+
+# State files (contain secrets like database passwords)
+*.tfstate
+*.tfstate.backup
+
+# Variable files with real values (may contain secrets)
+terraform.tfvars
+*.auto.tfvars
+
+# Crash logs
+crash.log
+crash.*.log
+
+# Lock file is OK to commit (keeps provider versions consistent)
+# .terraform.lock.hcl
+EOF
